@@ -164,6 +164,22 @@
   .map-empty{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;color:var(--muted);z-index:1000;pointer-events:none}
   .map-empty h3{font-size:16px;font-weight:500;color:var(--dim);margin-bottom:6px}
   .map-empty p{font-size:12px}
+  
+  /* Labels permanentes no mapa */
+  .city-label{
+    background:transparent!important;
+    border:none!important;
+    box-shadow:none!important;
+    color:var(--text)!important;
+    font-family:'Inter',sans-serif!important;
+    font-size:12px!important;
+    font-weight:500!important;
+    padding:2px 6px!important;
+    text-shadow:0 0 3px rgba(0,0,0,1), 0 0 3px rgba(0,0,0,1), 0 0 3px rgba(0,0,0,1)!important;
+    white-space:nowrap!important;
+  }
+  .city-label::before{display:none!important}
+  
   @media(max-width:768px){
     .app{grid-template-columns:1fr}
     aside{display:none}
@@ -310,8 +326,7 @@ FI|Finlândia|EUR|Euro|fi|Europa|140
 DK|Dinamarca|DKK|Coroa dinamarquesa|da|Europa|160
 NL|Países Baixos|EUR|Euro|nl|Europa|130
 BE|Bélgica|EUR|Euro|nl,fr|Europa|120
-IE|Irlanda|EUR|Euro|en|Europa|150
-PT|Portugal|EUR|Euro|pt|Europa|90`;
+IE|Irlanda|EUR|Euro|en|Europa|150`;
 
 const C = {};
 CRAW.split('\n').forEach(l => {
@@ -954,18 +969,27 @@ function renderD(){
 
 function initMap(){
   try{
-    map=L.map('map',{center:[28,5],zoom:2,zoomControl:true});
-    const esri=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',{attribution:'Tiles © Esri',maxZoom:19});
+    map=L.map('map',{center:[28,5],zoom:2,zoomControl:true,minZoom:3});
+    
+    // CartoDB Dark Matter - tem labels de cidades!
+    const cartoDark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{
+      attribution:'© OpenStreetMap © CARTO',
+      maxZoom:19,
+      subdomains:'abcd'
+    });
+    
     const osm=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap',maxZoom:19});
-    esri.addTo(map);
-    esri.on('tileerror',()=>{
+    
+    cartoDark.addTo(map);
+    cartoDark.on('tileerror',()=>{
       if(!map._fb){
         map._fb=true;
-        map.removeLayer(esri);
+        map.removeLayer(cartoDark);
         osm.addTo(map);
         document.getElementById('map').classList.add('fb');
       }
     });
+    
     document.getElementById('map-toggle').onclick=()=>{
       showWorld=!showWorld;
       document.getElementById('map-toggle').textContent=showWorld?'Mostrar guardados':'Mostrar mundo';
@@ -979,7 +1003,10 @@ function initMap(){
 
 function renderMapMarkers(){
   if(!map) return;
-  markers.forEach(({m})=>map.removeLayer(m));
+  markers.forEach(({m,label})=>{
+    map.removeLayer(m);
+    if(label) map.removeLayer(label);
+  });
   markers=[];
   const toggle=document.getElementById('map-toggle');
   const legend=document.getElementById('map-legend');
@@ -992,11 +1019,23 @@ function renderMapMarkers(){
     Object.keys(WORLD).forEach(cc=>{
       if(!C[cc]) return;
       (WORLD[cc]||[]).forEach(x=>{
-        const m=L.circleMarker([x[1],x[2]],{radius:4,color:'#ededed',fillColor:'#ededed',fillOpacity:.4,weight:0}).addTo(map);
+        const color = '#ededed';
+        const m=L.circleMarker([x[1],x[2]],{radius:5,color:color,fillColor:color,fillOpacity:.8,weight:1}).addTo(map);
+        
+        // Label permanente
+        const label = L.marker([x[1],x[2]],{
+          icon: L.divIcon({
+            className: 'city-label',
+            html: `<div>${x[0]}</div>`,
+            iconSize: [100, 20],
+            iconAnchor: [-8, 10]
+          })
+        }).addTo(map);
+        
         const tooltipHtml = `<div class="tt-name">${x[0]}</div><div class="tt-region">${x[3] || 'Localidade'}</div><div class="tt-country">${C[cc].name}</div>`;
         m.bindTooltip(tooltipHtml,{className:'rich-tooltip',direction:'top',offset:[0,-10]});
         m.on('click',()=>openDest({name:x[0],lat:x[1],lon:x[2],type:x[3],cc:cc,region:''}));
-        markers.push({m,cc:cc,name:x[0]});
+        markers.push({m,label,cc:cc,name:x[0]});
       });
     });
   } else {
@@ -1011,18 +1050,30 @@ function renderMapMarkers(){
       const bounds=[];
       saved.forEach(s=>{
         const st=getS(s.cc,s.name);
-        let c='#ededed',o=.4,r=4;
-        if(st==='visited'){c='#4ade80';o=1;r=6}
-        else if(st==='planning'){c='#fbbf24';o=1;r=5}
-        else if(st==='bucket'){o=.9;r=5}
-        const m=L.circleMarker([s.lat,s.lon],{radius:r,color:c,fillColor:c,fillOpacity:o,weight:0}).addTo(map);
+        let c='#ededed',o=.8,r=6;
+        if(st==='visited'){c='#4ade80';o=1;r=7}
+        else if(st==='planning'){c='#fbbf24';o=1;r=7}
+        else if(st==='bucket'){o=.9;r=6}
+        
+        const m=L.circleMarker([s.lat,s.lon],{radius:r,color:c,fillColor:c,fillOpacity:o,weight:2}).addTo(map);
+        
+        // Label permanente
+        const label = L.marker([s.lat,s.lon],{
+          icon: L.divIcon({
+            className: 'city-label',
+            html: `<div>${s.name}</div>`,
+            iconSize: [120, 20],
+            iconAnchor: [-10, 10]
+          })
+        }).addTo(map);
+        
         const tooltipHtml = `<div class="tt-name">${s.name}</div><div class="tt-region">${s.region || s.type || 'Destino'}</div><div class="tt-country">${s.country || s.cc}</div>`;
         m.bindTooltip(tooltipHtml,{className:'rich-tooltip',direction:'top',offset:[0,-10]});
         m.on('click',()=>openDest({name:s.name,lat:s.lat,lon:s.lon,type:s.type||'cidade',cc:s.cc,region:s.region||''}));
-        markers.push({m,cc:s.cc,name:s.name});
+        markers.push({m,label,cc:s.cc,name:s.name});
         bounds.push([s.lat,s.lon]);
       });
-      if(bounds.length>0) map.fitBounds(bounds,{padding:[50,50],maxZoom:8});
+      if(bounds.length>0) map.fitBounds(bounds,{padding:[80,80],maxZoom:10});
     }
   }
 }
@@ -1036,7 +1087,7 @@ function fly(la,lo){
   setTimeout(()=>{
     if(liveM) map.removeLayer(liveM);
     liveM=L.circleMarker([la,lo],{radius:8,color:'#ededed',fillColor:'#ededed',fillOpacity:1,weight:2}).addTo(map);
-    map.flyTo([la,lo],9,{duration:1.1});
+    map.flyTo([la,lo],12,{duration:1.1});
   },100);
 }
 
