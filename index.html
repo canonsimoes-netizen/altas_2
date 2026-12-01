@@ -164,8 +164,6 @@
   .map-empty{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;color:var(--muted);z-index:1000;pointer-events:none}
   .map-empty h3{font-size:16px;font-weight:500;color:var(--dim);margin-bottom:6px}
   .map-empty p{font-size:12px}
-  
-  /* Labels permanentes no mapa */
   .city-label{
     background:transparent!important;
     border:none!important;
@@ -175,11 +173,11 @@
     font-size:12px!important;
     font-weight:500!important;
     padding:2px 6px!important;
-    text-shadow:0 0 3px rgba(0,0,0,1), 0 0 3px rgba(0,0,0,1), 0 0 3px rgba(0,0,0,1)!important;
+    text-shadow:0 0 3px rgba(0,0,0,1), 0 0 3px rgba(0,0,0,1), 0 0 3px rgba(0,0,0,1), 0 0 6px rgba(0,0,0,.8)!important;
     white-space:nowrap!important;
+    pointer-events:none!important;
   }
   .city-label::before{display:none!important}
-  
   @media(max-width:768px){
     .app{grid-template-columns:1fr}
     aside{display:none}
@@ -277,7 +275,6 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-// Base de dados de países
 const CRAW = `PT|Portugal|EUR|Euro|pt|Europa|90
 ES|Espanha|EUR|Euro|es|Europa|110
 IT|Itália|EUR|Euro|it|Europa|130
@@ -427,8 +424,6 @@ async function j(u,t=8000){
     const r=await fetch(u,{signal:c.signal});
     if(!r.ok) throw new Error('HTTP error');
     return await r.json();
-  }catch(e){
-    throw e;
   }finally{
     clearTimeout(id);
   }
@@ -462,7 +457,6 @@ function seasons(cl, type='cidade'){
   const isBeach = type==='praia' || type==='ilha';
   const isDesert = type==='deserto';
   let summerHigh=[], winterHigh=[], best=[], econ=[];
-  
   if(isMountain){
     winterHigh = hemi>0 ? [11,0,1,2] : [5,6,7,8];
     summerHigh = hemi>0 ? [5,6,7,8] : [11,0,1,2];
@@ -523,7 +517,7 @@ function tips(d,cl,se,meta){
 }
 
 const S={bucket:'Quero visitar',planning:'A planear',visited:'Já visitei'};
-let saved=JSON.parse(localStorage.getItem('atlas_v5')||'[]');
+let saved=JSON.parse(localStorage.getItem('atlas_v6')||'[]');
 let filt='all',curCC=null,online=true,map=null,markers=[],liveM=null,showWorld=false;
 let activeDest = null;
 let noteEditIdx = -1;
@@ -546,9 +540,7 @@ async function loadCities(cc){
   curCC=cc;
   document.querySelectorAll('#clist .ci').forEach(x=>x.classList.toggle('on',x.dataset.cc===cc));
   l.innerHTML='<li class="ci"><span class="spin"></span>a carregar…</li>';
-  
   let list=(WORLD[cc]||[]).map(x=>({name:x[0],lat:x[1],lon:x[2],type:x[3],region:''}));
-  
   try{
     const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=14&addressdetails=1&accept-language=pt&countrycodes=${cc}&featuretype=city&q=${encodeURIComponent(C[cc].name)}`;
     const r=await j(url);
@@ -562,15 +554,11 @@ async function loadCities(cc){
       });
       online=true;
     }
-  }catch(e){
-    online=false;
-  }
+  }catch(e){online=false;}
   net(online);
-  
   list=list.slice(0,24);
   document.getElementById('dc').textContent=list.length;
   l.innerHTML=list.map((x,i)=>`<li class="ci" data-i="${i}"><span style="color:var(--muted)">•</span><span>${esc(x.name)}</span><span class="n">${x.type}</span></li>`).join('');
-  
   l.querySelectorAll('.ci').forEach(el=>{
     el.onclick=()=>{
       const x=list[+el.dataset.i];
@@ -583,52 +571,30 @@ async function loadCities(cc){
 
 const qEl=document.getElementById('q'),resEl=document.getElementById('res'),smEl=document.getElementById('sm');
 let dt;
-
 qEl.addEventListener('input',()=>{
   clearTimeout(dt);
   const q=qEl.value.trim();
-  if(q.length<3){
-    resEl.classList.remove('on');
-    smEl.textContent='⌘K';
-    return;
-  }
+  if(q.length<3){resEl.classList.remove('on');smEl.textContent='⌘K';return;}
   smEl.innerHTML='<span class="spin"></span>a consultar…';
   dt=setTimeout(()=>search(q),420);
 });
-
 qEl.addEventListener('keydown',e=>{
-  if(e.key==='Enter'){
-    const f=resEl.querySelector('.ri');
-    if(f) f.click();
-  }
+  if(e.key==='Enter'){const f=resEl.querySelector('.ri');if(f) f.click();}
   if(e.key==='Escape') resEl.classList.remove('on');
 });
+document.addEventListener('click',e=>{if(!e.target.closest('.sb')) resEl.classList.remove('on');});
+document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();qEl.focus();}});
 
-document.addEventListener('click',e=>{
-  if(!e.target.closest('.sb')) resEl.classList.remove('on');
-});
-
-document.addEventListener('keydown',e=>{
-  if((e.metaKey||e.ctrlKey)&&e.key==='k'){
-    e.preventDefault();
-    qEl.focus();
-  }
-});
-
-function typ(t){
-  return {city:'cidade',town:'vila',village:'aldeia',island:'ilha',beach:'praia',monument:'monumento',museum:'museu',nature_reserve:'natureza',mountain:'montanha',lake:'lago'}[t]||(t||'lugar').replace(/_/g,' ');
-}
+function typ(t){return {city:'cidade',town:'vila',village:'aldeia',island:'ilha',beach:'praia',monument:'monumento',museum:'museu',nature_reserve:'natureza',mountain:'montanha',lake:'lago'}[t]||(t||'lugar').replace(/_/g,' ');}
 
 async function search(q){
   let items=[];
   try{
     const nomUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&addressdetails=1&accept-language=pt&q=${encodeURIComponent(q)}`;
     const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=pt&format=json`;
-    
     const [nom,geo]=await Promise.allSettled([j(nomUrl),j(geoUrl)]);
     online=nom.status==='fulfilled'||geo.status==='fulfilled';
     net(online);
-    
     if(nom.status==='fulfilled'&&Array.isArray(nom.value)){
       items=nom.value.map(r=>({
         name:r.name||r.display_name.split(',')[0],
@@ -636,86 +602,34 @@ async function search(q){
         cc:(r.address?.country_code||'').toUpperCase(),
         country:r.address?.country||'',
         region:r.address?.state||r.address?.county||r.address?.province||'',
-        lat:+r.lat,
-        lon:+r.lon,
-        type:typ(r.type)
+        lat:+r.lat,lon:+r.lon,type:typ(r.type)
       }));
     }
-    
     if(geo.status==='fulfilled'&&geo.value&&geo.value.results){
       for(const r of geo.value.results){
         if(items.some(i=>i.name.toLowerCase()===r.name.toLowerCase())) continue;
-        items.push({
-          name:r.name,
-          sub:[r.admin1,r.country].filter(Boolean).join(' · '),
-          cc:(r.country_code||'').toUpperCase(),
-          country:r.country||'',
-          region:r.admin1||'',
-          lat:r.latitude,
-          lon:r.longitude,
-          type:'cidade'
-        });
+        items.push({name:r.name,sub:[r.admin1,r.country].filter(Boolean).join(' · '),cc:(r.country_code||'').toUpperCase(),country:r.country||'',region:r.admin1||'',lat:r.latitude,lon:r.longitude,type:'cidade'});
       }
     }
-  }catch(e){
-    online=false;
-    net(false);
-  }
-  
+  }catch(e){online=false;net(false);}
   const ql=q.toLowerCase();
   const local=[];
-  Object.values(C).forEach(c=>{
-    if(c.name.toLowerCase().includes(ql)){
-      local.push({name:c.name,sub:'país',cc:c.cc,country:c.name,region:'',lat:null,lon:null,type:'país',isCountry:true});
-    }
-  });
-  
-  if(curCC && WORLD[curCC]){
-    WORLD[curCC].forEach(x=>{
-      if(x[0].toLowerCase().includes(ql)){
-        local.push({name:x[0],sub:C[curCC].name,lat:x[1],lon:x[2],type:x[3],cc:curCC,region:''});
-      }
-    });
-  }
-  
+  Object.values(C).forEach(c=>{if(c.name.toLowerCase().includes(ql))local.push({name:c.name,sub:'país',cc:c.cc,country:c.name,region:'',lat:null,lon:null,type:'país',isCountry:true});});
+  if(curCC && WORLD[curCC]){WORLD[curCC].forEach(x=>{if(x[0].toLowerCase().includes(ql))local.push({name:x[0],sub:C[curCC].name,lat:x[1],lon:x[2],type:x[3],cc:curCC,region:''});});}
   items=[...local,...items].filter((v,i,a)=>a.findIndex(x=>x.name===v.name&&Math.abs((x.lat||0)-(v.lat||0))<0.4)===i).slice(0,10);
-  
-  if(!items.length){
-    resEl.innerHTML=`<div class="rs">Sem resultados para "${esc(q)}"</div>`;
-    resEl.classList.add('on');
-    smEl.textContent='0';
-    return;
-  }
-  
+  if(!items.length){resEl.innerHTML=`<div class="rs">Sem resultados para "${esc(q)}"</div>`;resEl.classList.add('on');smEl.textContent='0';return;}
   resEl.innerHTML=items.map((it,i)=>`<div class="ri" data-i="${i}"><span class="f">${flag(it.cc)}</span><div class="m"><div class="a">${esc(it.name)}</div><div class="b">${esc(it.sub)}</div></div><span class="t">${it.type}</span></div>`).join('');
-  resEl.classList.add('on');
-  smEl.textContent=`${items.length} resultados`;
-  
-  resEl.querySelectorAll('.ri').forEach(el=>{
-    el.onclick=()=>{
-      const it=items[+el.dataset.i];
-      resEl.classList.remove('on');
-      if(it.isCountry){
-        renderC();
-        loadCities(it.cc);
-      } else {
-        openDest(it);
-      }
-    };
-  });
+  resEl.classList.add('on');smEl.textContent=`${items.length} resultados`;
+  resEl.querySelectorAll('.ri').forEach(el=>{el.onclick=()=>{const it=items[+el.dataset.i];resEl.classList.remove('on');if(it.isCountry){renderC();loadCities(it.cc);} else {openDest(it);}};});
 }
 
 async function openDest(d){
-  curName=d.name;
   activeDest = { cc: d.cc, name: d.name, lat: d.lat, lon: d.lon, region: d.region || '', type: d.type || 'cidade' };
-  
   const meta=C[d.cc]||null;
   const cl=model(d.lat);
   const se=seasons(cl,d.type);
-  
   switchView('explore');
   render(d,meta,cl,se,'est');
-  
   try{
     const climUrl = `https://archive-api.open-meteo.com/v1/archive?latitude=${d.lat}&longitude=${d.lon}&start_date=2020-01-01&end_date=2024-12-31&monthly=temperature_2m_mean,precipitation_sum&timezone=auto`;
     const r=await j(climUrl,9000);
@@ -723,10 +637,7 @@ async function openDest(d){
       const cl2={temps:r.monthly.temperature_2m_mean.map(v=>+v.toFixed(1)),prec:r.monthly.precipitation_sum.map(v=>Math.round(v)),estimated:false};
       render(d,meta,cl2,seasons(cl2,d.type),'real');
     }
-  }catch(e){
-    // Mantém o modelo
-  }
-  
+  }catch(e){}
   loadNotes(d);
 }
 
@@ -738,7 +649,6 @@ function render(d,meta,cl,se,src){
   const showSummer = se.summerHigh.length > 0;
   const showWinter = se.winterHigh.length > 0;
   let seasonHTML = '';
-  
   if(se.isMountain){
     seasonHTML = `<div class="cell"><div class="lab">Época alta (inverno)</div><div class="val">${fmt(se.winterHigh)}</div></div><div class="cell"><div class="lab">Época alta (verão)</div><div class="val">${fmt(se.summerHigh)}</div></div>`;
   } else if(showSummer){
@@ -746,9 +656,7 @@ function render(d,meta,cl,se,src){
   } else if(showWinter){
     seasonHTML = `<div class="cell"><div class="lab">Época alta</div><div class="val">${fmt(se.winterHigh)}</div></div>`;
   }
-  
   const currentStatus = getS(cc, d.name);
-  
   document.getElementById('dc2').innerHTML=`
   <div class="hero">
     <div>
@@ -782,13 +690,7 @@ function render(d,meta,cl,se,src){
   </div>
   <div class="sec">
     <div class="sh"><div class="sct">Clima — temperatura média mensal</div><div class="sct" style="text-transform:none;letter-spacing:0">passa o rato</div></div>
-    <div class="chart">${cl.temps.map((v,i)=>{
-      const h=Math.max(6,(v/Math.max(...cl.temps,1))*88);
-      const isBest = se.best.includes(i);
-      const isHot = v>=26;
-      const isSnow = se.isMountain && se.winterHigh.includes(i) && v<5;
-      return `<div class="bw"><div class="bar ${isBest?'best':isSnow?'snow':isHot?'hot':''}" style="height:${h}px" data-l="${MF[i]}: ${v}°C · ${cl.prec[i]}mm"></div><span class="mm">${M[i]}</span></div>`;
-    }).join('')}</div>
+    <div class="chart">${cl.temps.map((v,i)=>{const h=Math.max(6,(v/Math.max(...cl.temps,1))*88);const isBest = se.best.includes(i); const isHot = v>=26; const isSnow = se.isMountain && se.winterHigh.includes(i) && v<5;return `<div class="bw"><div class="bar ${isBest?'best':isSnow?'snow':isHot?'hot':''}" style="height:${h}px" data-l="${MF[i]}: ${v}°C · ${cl.prec[i]}mm"></div><span class="mm">${M[i]}</span></div>`;}).join('')}</div>
   </div>
   <div class="sec"><div class="sct">Dicas rápidas</div><ul class="tips">${T.map(t=>`<li><span class="k">${t[0]}</span><span>${t[1]}</span></li>`).join('')}</ul></div>
   <div class="sec"><div class="sct">Notas de viagem</div><div id="notes"><div class="note"><span class="skel" style="width:70%"></span><span class="skel" style="width:95%"></span><span class="skel" style="width:88%"></span></div></div></div>
@@ -803,40 +705,12 @@ function render(d,meta,cl,se,src){
 }
 
 async function loadNotes(d){
-  const box=document.getElementById('notes');
-  if(!box) return;
+  const box=document.getElementById('notes');if(!box) return;
   let out='';
-  
-  try{
-    const wvUrl = `https://en.wikivoyage.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(d.name+' travel')}&gsrlimit=1&prop=extracts&exintro&explaintext&exchars=1200&format=json&origin=*`;
-    const s=await j(wvUrl,9000);
-    const pg=s&&s.query&&s.query.pages?Object.values(s.query.pages)[0]:null;
-    if(pg&&pg.extract&&pg.extract.length>60) out+=`<div class="note"><span class="src">Guia de viagem · Wikivoyage</span>${esc(pg.extract)}</div>`;
-  }catch(e){}
-  
-  try{
-    let txt=null;
-    for(const l of ['pt','en']){
-      try{
-        const wikiSearchUrl = `https://${l}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(d.name)}&srlimit=1&format=json&origin=*`;
-        const sr=await j(wikiSearchUrl,7000);
-        const t=sr&&sr.query&&sr.query.search&&sr.query.search[0]?sr.query.search[0].title:null;
-        if(t){
-          const wikiSummaryUrl = `https://${l}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(t)}`;
-          const sm=await j(wikiSummaryUrl,7000);
-          if(sm&&sm.extract&&sm.extract.length>40){
-            txt=sm.extract;
-            break;
-          }
-        }
-      }catch(e){}
-    }
-    if(txt) out+=`<div class="note"><span class="src">Contexto · Wikipedia</span>${esc(txt)}</div>`;
-  }catch(e){}
-  
+  try{const wvUrl = `https://en.wikivoyage.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(d.name+' travel')}&gsrlimit=1&prop=extracts&exintro&explaintext&exchars=1200&format=json&origin=*`;const s=await j(wvUrl,9000);const pg=s&&s.query&&s.query.pages?Object.values(s.query.pages)[0]:null;if(pg&&pg.extract&&pg.extract.length>60) out+=`<div class="note"><span class="src">Guia de viagem · Wikivoyage</span>${esc(pg.extract)}</div>`;}catch(e){}
+  try{let txt=null;for(const l of ['pt','en']){try{const wikiSearchUrl = `https://${l}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(d.name)}&srlimit=1&format=json&origin=*`;const sr=await j(wikiSearchUrl,7000);const t=sr&&sr.query&&sr.query.search&&sr.query.search[0]?sr.query.search[0].title:null;if(t){const wikiSummaryUrl = `https://${l}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(t)}`;const sm=await j(wikiSummaryUrl,7000);if(sm&&sm.extract&&sm.extract.length>40){txt=sm.extract;break;}}}catch(e){}}if(txt) out+=`<div class="note"><span class="src">Contexto · Wikipedia</span>${esc(txt)}</div>`;}catch(e){}
   if(!out) out=`<div class="note"><span class="src">Sem ligação</span>Notas indisponíveis offline.</div>`;
-  const b2=document.getElementById('notes');
-  if(b2) b2.innerHTML=out;
+  const b2=document.getElementById('notes');if(b2) b2.innerHTML=out;
 }
 
 function saveDest(status){
@@ -846,192 +720,91 @@ function saveDest(status){
   const existingNotes = i >= 0 ? saved[i].notes : '';
   const e={cc,name,lat,lon,status,flag:flag(cc),country:C[cc]?C[cc].name:'',region,type,notes:existingNotes,updated:Date.now()};
   if(i>=0) saved[i]=e; else saved.unshift(e);
-  localStorage.setItem('atlas_v5',JSON.stringify(saved));
-  const b=document.getElementById('bdg');
-  if(b){
-    b.dataset.s=status;
-    document.getElementById('bl').textContent=S[status];
-  }
+  localStorage.setItem('atlas_v6',JSON.stringify(saved));
+  const b=document.getElementById('bdg');if(b){b.dataset.s=status;document.getElementById('bl').textContent=S[status];}
   document.querySelectorAll('.menu').forEach(m=>m.classList.remove('on'));
-  renderS();
-  renderF();
-  refreshM();
-  net(online);
-  toast(`Guardado: ${S[status]}`);
+  renderS();renderF();refreshM();net(online);toast(`Guardado: ${S[status]}`);
 }
 
-function getS(cc,name){
-  const e=saved.find(s=>s.cc===cc&&s.name===name);
-  return e?e.status:null;
-}
-
-function menu(e){
-  e.stopPropagation();
-  document.getElementById('mn').classList.toggle('on');
-}
-
-document.addEventListener('click',e=>{
-  if(!e.target.closest('.sw2')) document.querySelectorAll('.menu').forEach(m=>m.classList.remove('on'));
-});
+function getS(cc,name){const e=saved.find(s=>s.cc===cc&&s.name===name);return e?e.status:null;}
+function menu(e){e.stopPropagation();document.getElementById('mn').classList.toggle('on');}
+document.addEventListener('click',e=>{if(!e.target.closest('.sw2')) document.querySelectorAll('.menu').forEach(m=>m.classList.remove('on'));});
 
 function renderF(){
-  const n={
-    all:saved.length,
-    bucket:saved.filter(s=>s.status==='bucket').length,
-    planning:saved.filter(s=>s.status==='planning').length,
-    visited:saved.filter(s=>s.status==='visited').length
-  };
-  document.getElementById('fl').innerHTML=[
-    ['all','Todos'],
-    ['bucket','Quero visitar'],
-    ['planning','A planear'],
-    ['visited','Já visitei']
-  ].map(([k,l])=>`<button class="fb2 ${filt===k?'on':''}" data-f="${k}">${l}<span class="fc">${n[k]}</span></button>`).join('');
+  const n={all:saved.length,bucket:saved.filter(s=>s.status==='bucket').length,planning:saved.filter(s=>s.status==='planning').length,visited:saved.filter(s=>s.status==='visited').length};
+  document.getElementById('fl').innerHTML=[['all','Todos'],['bucket','Quero visitar'],['planning','A planear'],['visited','Já visitei']].map(([k,l])=>`<button class="fb2 ${filt===k?'on':''}" data-f="${k}">${l}<span class="fc">${n[k]}</span></button>`).join('');
 }
 
 function renderS(){
   const c=document.getElementById('sl');
   const f=filt==='all'?saved:saved.filter(s=>s.status===filt);
-  if(!f.length){
-    c.innerHTML=`<div class="empty">${filt==='all'?'Ainda não guardaste destinos.':'Nada neste estado.'}</div>`;
-    return;
-  }
-  c.innerHTML=`<div class="sg">${f.map((s, idx) => {
-    const realIdx = saved.indexOf(s);
-    return `<div class="card" onclick="openDest({name:'${esc(s.name)}',lat:${s.lat},lon:${s.lon},type:'${s.type||'cidade'}',cc:'${s.cc}',region:'${esc(s.region||'')}'})">
-      <div class="ind"><span class="bd" style="background:${s.status==='visited'?'var(--green)':s.status==='planning'?'var(--amber)':'var(--dim)'}"></span>${S[s.status]}</div>
-      <div class="f">${s.flag}</div>
-      <div class="a">${esc(s.name)}</div>
-      <div class="b">${esc(s.region || s.country || s.cc)}</div>
-      ${s.notes ? `<div class="card-note">${esc(s.notes)}</div>` : ''}
-      <div class="card-actions">
-        <button class="card-btn" onclick="event.stopPropagation(); editNote(${realIdx})" title="Editar nota">✎</button>
-        <button class="card-btn del" onclick="event.stopPropagation(); del('${s.cc}','${esc(s.name)}')" title="Remover">×</button>
-      </div>
-    </div>`;
-  }).join('')}</div>`;
+  if(!f.length){c.innerHTML=`<div class="empty">${filt==='all'?'Ainda não guardaste destinos.':'Nada neste estado.'}</div>`;return;}
+  c.innerHTML=`<div class="sg">${f.map((s, idx) => {const realIdx = saved.indexOf(s);return `<div class="card" onclick="openDest({name:'${esc(s.name)}',lat:${s.lat},lon:${s.lon},type:'${s.type||'cidade'}',cc:'${s.cc}',region:'${esc(s.region||'')}'})">
+    <div class="ind"><span class="bd" style="background:${s.status==='visited'?'var(--green)':s.status==='planning'?'var(--amber)':'var(--dim)'}"></span>${S[s.status]}</div>
+    <div class="f">${s.flag}</div>
+    <div class="a">${esc(s.name)}</div>
+    <div class="b">${esc(s.region || s.country || s.cc)}</div>
+    ${s.notes ? `<div class="card-note">${esc(s.notes)}</div>` : ''}
+    <div class="card-actions">
+      <button class="card-btn" onclick="event.stopPropagation(); editNote(${realIdx})" title="Editar nota">✎</button>
+      <button class="card-btn del" onclick="event.stopPropagation(); del('${s.cc}','${esc(s.name)}')" title="Remover">×</button>
+    </div>
+  </div>`;}).join('')}</div>`;
 }
 
-function del(cc,name){
-  saved=saved.filter(s=>!(s.cc===cc&&s.name===name));
-  localStorage.setItem('atlas_v5',JSON.stringify(saved));
-  renderS();
-  renderF();
-  refreshM();
-  net(online);
-  toast('Removido');
-}
+function del(cc,name){saved=saved.filter(s=>!(s.cc===cc&&s.name===name));localStorage.setItem('atlas_v6',JSON.stringify(saved));renderS();renderF();refreshM();net(online);toast('Removido');}
 
-function editNote(idx) {
-  noteEditIdx = idx;
-  document.getElementById('note-input').value = saved[idx].notes || '';
-  document.getElementById('note-modal').classList.add('on');
-  setTimeout(() => document.getElementById('note-input').focus(), 100);
-}
-
-function closeNoteModal() {
-  document.getElementById('note-modal').classList.remove('on');
-  noteEditIdx = -1;
-}
-
-function confirmNote() {
-  if(noteEditIdx >= 0) {
-    saved[noteEditIdx].notes = document.getElementById('note-input').value.trim();
-    saved[noteEditIdx].updated = Date.now();
-    localStorage.setItem('atlas_v5', JSON.stringify(saved));
-    renderS();
-    closeNoteModal();
-    toast('Nota guardada');
-  }
-}
-
-document.getElementById('note-modal').addEventListener('click', e => {
-  if(e.target.id === 'note-modal') closeNoteModal();
-});
+function editNote(idx) {noteEditIdx = idx;document.getElementById('note-input').value = saved[idx].notes || '';document.getElementById('note-modal').classList.add('on');setTimeout(() => document.getElementById('note-input').focus(), 100);}
+function closeNoteModal() {document.getElementById('note-modal').classList.remove('on');noteEditIdx = -1;}
+function confirmNote() {if(noteEditIdx >= 0) {saved[noteEditIdx].notes = document.getElementById('note-input').value.trim();saved[noteEditIdx].updated = Date.now();localStorage.setItem('atlas_v6', JSON.stringify(saved));renderS();closeNoteModal();toast('Nota guardada');}}
+document.getElementById('note-modal').addEventListener('click', e => {if(e.target.id === 'note-modal') closeNoteModal();});
 
 function renderD(){
-  const all=[];
-  Object.keys(WORLD).forEach(cc=>{
-    if(!C[cc]) return;
-    (WORLD[cc]||[]).forEach(x=>{
-      all.push({name:x[0],lat:x[1],lon:x[2],type:x[3],cc:cc,region:''});
-    });
-  });
+  const all=[];Object.keys(WORLD).forEach(cc=>{if(!C[cc]) return;(WORLD[cc]||[]).forEach(x=>{all.push({name:x[0],lat:x[1],lon:x[2],type:x[3],cc:cc,region:''});});});
   const f=all.sort(()=>Math.random()-.5).slice(0,9);
-  document.getElementById('dg').innerHTML=f.map(d=>{
-    const cl=model(d.lat);
-    const se=seasons(cl,d.type);
-    return `<div class="dc" onclick="openDest({name:'${esc(d.name)}',lat:${d.lat},lon:${d.lon},type:'${d.type}',cc:'${d.cc}',region:''})">
-    <div style="display:flex;justify-content:space-between"><span class="f">${flag(d.cc)}</span><span class="b">${esc(C[d.cc].name)}</span></div>
-    <div class="a">${esc(d.name)}</div><div class="d">${d.type} · ideal ${fmt(se.best).split(',')[0]} · ~${C[d.cc].cost}€/dia</div></div>`;
-  }).join('');
+  document.getElementById('dg').innerHTML=f.map(d=>{const cl=model(d.lat);const se=seasons(cl,d.type);return `<div class="dc" onclick="openDest({name:'${esc(d.name)}',lat:${d.lat},lon:${d.lon},type:'${d.type}',cc:'${d.cc}',region:''})">
+  <div style="display:flex;justify-content:space-between"><span class="f">${flag(d.cc)}</span><span class="b">${esc(C[d.cc].name)}</span></div>
+  <div class="a">${esc(d.name)}</div><div class="d">${d.type} · ideal ${fmt(se.best).split(',')[0]} · ~${C[d.cc].cost}€/dia</div></div>`;}).join('');
 }
 
 function initMap(){
   try{
     map=L.map('map',{center:[28,5],zoom:2,zoomControl:true,minZoom:3});
-    
-    // CartoDB Dark Matter - tem labels de cidades!
-    const cartoDark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{
-      attribution:'© OpenStreetMap © CARTO',
-      maxZoom:19,
-      subdomains:'abcd'
-    });
-    
+    const esriBase = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',{attribution:'Tiles © Esri',maxZoom:16});
+    const esriLabels = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',{maxZoom:16,interactive:false});
     const osm=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap',maxZoom:19});
-    
-    cartoDark.addTo(map);
-    cartoDark.on('tileerror',()=>{
-      if(!map._fb){
-        map._fb=true;
-        map.removeLayer(cartoDark);
+    esriBase.addTo(map);
+    esriLabels.addTo(map);
+    let fallbackTriggered = false;
+    esriBase.on('tileerror',()=>{
+      if(!fallbackTriggered){
+        fallbackTriggered = true;
+        map.removeLayer(esriBase);
+        map.removeLayer(esriLabels);
         osm.addTo(map);
         document.getElementById('map').classList.add('fb');
       }
     });
-    
-    document.getElementById('map-toggle').onclick=()=>{
-      showWorld=!showWorld;
-      document.getElementById('map-toggle').textContent=showWorld?'Mostrar guardados':'Mostrar mundo';
-      renderMapMarkers();
-    };
+    document.getElementById('map-toggle').onclick=()=>{showWorld=!showWorld;document.getElementById('map-toggle').textContent=showWorld?'Mostrar guardados':'Mostrar mundo';renderMapMarkers();};
     renderMapMarkers();
-  }catch(e){
-    console.error('Erro ao inicializar mapa:', e);
-  }
+  }catch(e){console.error('Erro ao inicializar mapa:', e);}
 }
 
 function renderMapMarkers(){
   if(!map) return;
-  markers.forEach(({m,label})=>{
-    map.removeLayer(m);
-    if(label) map.removeLayer(label);
-  });
+  markers.forEach(({m,label})=>{map.removeLayer(m);if(label) map.removeLayer(label);});
   markers=[];
   const toggle=document.getElementById('map-toggle');
   const legend=document.getElementById('map-legend');
   const empty=document.getElementById('map-empty');
-  
   if(showWorld){
-    toggle.style.display='block';
-    legend.style.display='none';
-    empty.style.display='none';
+    toggle.style.display='block';legend.style.display='none';empty.style.display='none';
     Object.keys(WORLD).forEach(cc=>{
       if(!C[cc]) return;
       (WORLD[cc]||[]).forEach(x=>{
         const color = '#ededed';
         const m=L.circleMarker([x[1],x[2]],{radius:5,color:color,fillColor:color,fillOpacity:.8,weight:1}).addTo(map);
-        
-        // Label permanente
-        const label = L.marker([x[1],x[2]],{
-          icon: L.divIcon({
-            className: 'city-label',
-            html: `<div>${x[0]}</div>`,
-            iconSize: [100, 20],
-            iconAnchor: [-8, 10]
-          })
-        }).addTo(map);
-        
+        const label = L.marker([x[1],x[2]],{icon: L.divIcon({className: 'city-label',html: `<div>${x[0]}</div>`,iconSize: [100, 20],iconAnchor: [-8, 10]})}).addTo(map);
         const tooltipHtml = `<div class="tt-name">${x[0]}</div><div class="tt-region">${x[3] || 'Localidade'}</div><div class="tt-country">${C[cc].name}</div>`;
         m.bindTooltip(tooltipHtml,{className:'rich-tooltip',direction:'top',offset:[0,-10]});
         m.on('click',()=>openDest({name:x[0],lat:x[1],lon:x[2],type:x[3],cc:cc,region:''}));
@@ -1039,34 +812,16 @@ function renderMapMarkers(){
       });
     });
   } else {
-    if(saved.length===0){
-      toggle.style.display='none';
-      legend.style.display='none';
-      empty.style.display='block';
-    } else {
-      toggle.style.display='block';
-      legend.style.display='block';
-      empty.style.display='none';
+    if(saved.length===0){toggle.style.display='none';legend.style.display='none';empty.style.display='block';}
+    else{
+      toggle.style.display='block';legend.style.display='block';empty.style.display='none';
       const bounds=[];
       saved.forEach(s=>{
         const st=getS(s.cc,s.name);
         let c='#ededed',o=.8,r=6;
-        if(st==='visited'){c='#4ade80';o=1;r=7}
-        else if(st==='planning'){c='#fbbf24';o=1;r=7}
-        else if(st==='bucket'){o=.9;r=6}
-        
+        if(st==='visited'){c='#4ade80';o=1;r=7}else if(st==='planning'){c='#fbbf24';o=1;r=7}else if(st==='bucket'){o=.9;r=6}
         const m=L.circleMarker([s.lat,s.lon],{radius:r,color:c,fillColor:c,fillOpacity:o,weight:2}).addTo(map);
-        
-        // Label permanente
-        const label = L.marker([s.lat,s.lon],{
-          icon: L.divIcon({
-            className: 'city-label',
-            html: `<div>${s.name}</div>`,
-            iconSize: [120, 20],
-            iconAnchor: [-10, 10]
-          })
-        }).addTo(map);
-        
+        const label = L.marker([s.lat,s.lon],{icon: L.divIcon({className: 'city-label',html: `<div>${s.name}</div>`,iconSize: [120, 20],iconAnchor: [-10, 10]})}).addTo(map);
         const tooltipHtml = `<div class="tt-name">${s.name}</div><div class="tt-region">${s.region || s.type || 'Destino'}</div><div class="tt-country">${s.country || s.cc}</div>`;
         m.bindTooltip(tooltipHtml,{className:'rich-tooltip',direction:'top',offset:[0,-10]});
         m.on('click',()=>openDest({name:s.name,lat:s.lat,lon:s.lon,type:s.type||'cidade',cc:s.cc,region:s.region||''}));
@@ -1078,62 +833,25 @@ function renderMapMarkers(){
   }
 }
 
-function refreshM(){
-  renderMapMarkers();
-}
-
-function fly(la,lo){
-  switchView('map');
-  setTimeout(()=>{
-    if(liveM) map.removeLayer(liveM);
-    liveM=L.circleMarker([la,lo],{radius:8,color:'#ededed',fillColor:'#ededed',fillOpacity:1,weight:2}).addTo(map);
-    map.flyTo([la,lo],12,{duration:1.1});
-  },100);
-}
+function refreshM(){renderMapMarkers();}
+function fly(la,lo){switchView('map');setTimeout(()=>{if(liveM) map.removeLayer(liveM);liveM=L.circleMarker([la,lo],{radius:8,color:'#ededed',fillColor:'#ededed',fillOpacity:1,weight:2}).addTo(map);map.flyTo([la,lo],12,{duration:1.1});},100);}
 
 function switchView(v){
   document.querySelectorAll('.v').forEach(x=>x.classList.remove('on'));
   document.querySelectorAll('.nb').forEach(x=>x.classList.remove('on'));
   document.getElementById('v-'+v).classList.add('on');
   document.querySelector(`.nb[data-v="${v}"]`).classList.add('on');
-  if(v==='map'){
-    setTimeout(()=>{
-      if(map) {
-        map.invalidateSize();
-        renderMapMarkers();
-      }
-    },100);
-  }
+  if(v==='map'){setTimeout(()=>{if(map) {map.invalidateSize();renderMapMarkers();}},100);}
 }
 
-function toast(m){
-  const t=document.getElementById('toast');
-  t.textContent=m;
-  t.classList.add('on');
-  setTimeout(()=>t.classList.remove('on'),2000);
-}
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),2000);}
 
 document.querySelectorAll('.nb').forEach(b=>b.onclick=()=>switchView(b.dataset.v));
 document.getElementById('cf').oninput=e=>renderC(e.target.value);
-document.getElementById('clist').addEventListener('click',e=>{
-  const it=e.target.closest('.ci');
-  if(it) loadCities(it.dataset.cc);
-});
-document.getElementById('fl').addEventListener('click',e=>{
-  const b=e.target.closest('.fb2');
-  if(!b) return;
-  filt=b.dataset.f;
-  renderF();
-  renderS();
-});
+document.getElementById('clist').addEventListener('click',e=>{const it=e.target.closest('.ci');if(it) loadCities(it.dataset.cc);});
+document.getElementById('fl').addEventListener('click',e=>{const b=e.target.closest('.fb2');if(!b) return;filt=b.dataset.f;renderF();renderS();});
 
-renderC();
-renderF();
-renderS();
-renderD();
-initMap();
-refreshM();
-net(true);
+renderC();renderF();renderS();renderD();initMap();refreshM();net(true);
 </script>
 </body>
 </html>
